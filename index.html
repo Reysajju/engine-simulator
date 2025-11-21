@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyper-Engine Simulator - Realism Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: #020202;
+            --panel-bg: rgba(10, 10, 12, 0.9);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #ffffff;
+            --text-muted: #9ca3af;
+            --shadow-color: rgba(0, 0, 0, 0.8);
+        }
+
+        /* Light Mode Variables */
+        body.light-mode {
+            --bg-color: #e5e5e5;
+            --panel-bg: rgba(255, 255, 255, 0.85);
+            --border-color: rgba(0, 0, 0, 0.1);
+            --text-main: #111827;
+            --text-muted: #4b5563;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+        }
+
+        body { margin: 0; overflow: hidden; background-color: var(--bg-color); color: var(--text-main); font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; transition: background-color 0.5s ease; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d97706; border-radius: 2px; }
+        
+        .glass-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 0 20px var(--shadow-color);
+            border-radius: 8px;
+            transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
+        }
+
+        /* CSS Overrides for Tailwind classes in Light Mode */
+        body.light-mode .text-gray-300 { color: #374151 !important; } /* gray-700 */
+        body.light-mode .text-gray-400 { color: #4b5563 !important; } /* gray-600 */
+        body.light-mode .text-gray-500 { color: #6b7280 !important; } /* gray-500 */
+        body.light-mode .text-white { color: #111827 !important; }    /* gray-900 */
+        body.light-mode .bg-gray-900 { background-color: #f3f4f6 !important; border-color: #d1d5db !important; color: #111 !important; }
+
+        /* HUD Overlay Style */
+        .hud-box {
+            border-left: 3px solid #d97706;
+            background: linear-gradient(90deg, rgba(217, 119, 6, 0.1) 0%, rgba(0,0,0,0) 100%);
+            padding: 12px;
+        }
+
+        .cycle-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            box-shadow: 0 0 5px currentColor;
+        }
+
+        /* Custom Range Sliders */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+            margin: 10px 0;
+        }
+        input[type=range]:focus { outline: none; }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 2px;
+            cursor: pointer;
+            background: #555; /* Neutral track color */
+            border-radius: 1px;
+        }
+        body.light-mode input[type=range]::-webkit-slider-runnable-track {
+            background: #ccc;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #d97706; /* Amber-600 */
+            cursor: pointer;
+            margin-top: -6px;
+            border: 2px solid var(--bg-color);
+            box-shadow: 0 0 8px rgba(217, 119, 6, 0.8);
+        }
+        
+        .stat-value { font-family: 'Courier New', monospace; font-weight: bold; color: #fbbf24; }
+        body.light-mode .stat-value { color: #d97706; } /* Darker amber for light mode */
+
+        /* Toggle Button */
+        .theme-toggle {
+            position: absolute;
+            top: 24px;
+            right: 340px; /* Left of the sidebar */
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #d97706;
+            transition: all 0.3s ease;
+            z-index: 100;
+        }
+        .theme-toggle:hover {
+            background: rgba(217, 119, 6, 0.2);
+            transform: scale(1.1);
+        }
+
+        /* Blinking Animation for Critical Status */
+        @keyframes blink {
+            0% { opacity: 1; }
+            50% { opacity: 0.4; }
+            100% { opacity: 1; }
+        }
+        .blink { animation: blink 1s infinite; }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Theme Toggle -->
+    <button id="theme-btn" class="theme-toggle glass-panel" title="Toggle Light/Dark Mode">
+        <!-- Sun Icon -->
+        <svg id="icon-sun" class="hidden w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+        <!-- Moon Icon -->
+        <svg id="icon-moon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+    </button>
+
+    <!-- Main HUD (Top Left) -->
+    <div class="absolute top-6 left-6 w-64 glass-panel p-4 pointer-events-none select-none">
+        <div class="text-amber-600 font-bold text-sm tracking-widest mb-2 uppercase border-b border-gray-800 pb-2" style="border-color: var(--border-color)">Engine Logic</div>
+        
+        <div class="space-y-2 text-xs font-medium text-gray-300">
+            <div class="flex items-center"><span class="cycle-dot" style="background-color: #00aaff; color: #00aaff;"></span> Intake</div>
+            <div class="flex items-center"><span class="cycle-dot" style="background-color: #ffaa00; color: #ffaa00;"></span> Compression</div>
+            <div class="flex items-center"><span class="cycle-dot" style="background-color: #ff0000; color: #ff0000;"></span> Power (Ignition)</div>
+            <div class="flex items-center"><span class="cycle-dot" style="background-color: #666666; color: #666666;"></span> Exhaust</div>
+        </div>
+
+        <div class="mt-4 text-[10px] text-gray-500 space-y-1">
+            <div>Config: <span id="hud-config">V12 Cross-plane</span></div>
+            <div>Timing: <span class="text-gray-400">Gear Driven</span></div>
+            <div>Max RPM: <span class="text-gray-400">12,000</span></div>
+        </div>
+    </div>
+
+    <!-- Control Sidebar (Right Side) -->
+    <div class="absolute top-0 right-0 h-full w-80 glass-panel p-6 overflow-y-auto transform transition-transform duration-300" id="sidebar">
+        <h1 class="text-2xl font-bold mb-1 text-white">Hyper-Engine <span class="text-amber-600 text-sm align-top">PRO</span></h1>
+        
+        <!-- Configuration -->
+        <div class="mb-6 mt-6 border-b border-gray-800 pb-4" style="border-color: var(--border-color)">
+            <h2 class="text-xs font-bold text-gray-500 mb-3 uppercase tracking-widest">Build Specification</h2>
+            
+            <div class="mb-4">
+                <label class="block text-xs text-gray-400 mb-2">Cylinder Count</label>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="cyl-input" value="8" min="2" max="2000" class="bg-gray-900 border border-gray-700 text-amber-500 font-mono rounded px-3 py-2 w-full text-sm focus:outline-none focus:border-amber-600 transition">
+                    <button id="btn-build" class="bg-amber-700 hover:bg-amber-600 text-white text-xs font-bold py-2 px-4 rounded transition shadow-lg shadow-amber-900/20">BUILD</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Telemetry & Audio -->
+        <div class="mb-6 hud-box rounded-r-lg">
+            <div class="flex justify-between items-end mb-1">
+                <label class="text-xs text-gray-400 uppercase">RPM</label>
+                <span id="rpm-display" class="text-xl font-mono font-bold text-white">1000</span>
+            </div>
+            <input type="range" id="throttle" min="0" max="12000" value="1000" step="100">
+            
+            <div class="flex justify-between items-end mt-4 mb-1">
+                <label class="text-xs text-gray-400 uppercase">Master Volume</label>
+                <span id="vol-display" class="text-xs font-mono text-amber-500">OFF</span>
+            </div>
+            <input type="range" id="volume" min="0" max="1" value="0" step="0.01">
+            <div class="text-[10px] text-gray-500 mt-1">*Drag to start audio engine</div>
+            
+            <div class="flex justify-between items-end mt-4 mb-1">
+                <label class="text-xs text-gray-400 uppercase">Tear Down</label>
+                <span id="explode-display" class="text-xs font-mono text-amber-500">0%</span>
+            </div>
+            <input type="range" id="explode" min="0" max="5" value="0" step="0.1">
+        </div>
+
+        <!-- Physics -->
+        <div class="mb-6 space-y-4">
+            <h2 class="text-xs font-bold text-gray-500 mb-2 uppercase tracking-widest">Physics Parameters</h2>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <label class="text-xs text-gray-400">Fuel Quality</label>
+                    <span id="fuel-display" class="stat-value">100%</span>
+                </div>
+                <input type="range" id="fuel-quality" min="0" max="1" value="1" step="0.01">
+            </div>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <label class="text-xs text-gray-400">Oil Viscosity</label>
+                    <span id="oil-display" class="stat-value">100%</span>
+                </div>
+                <input type="range" id="oil-quality" min="0" max="1" value="1" step="0.01">
+            </div>
+        </div>
+
+        <!-- Status Footer -->
+        <div class="mt-auto pt-4 border-t border-gray-800 text-xs font-mono text-center" style="border-color: var(--border-color)">
+            <span id="status-text" class="text-emerald-500">SYSTEM NOMINAL</span>
+            <div id="heat-display" class="mt-1 text-gray-500">Temp: 90°C</div>
+        </div>
+    </div>
+
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- Application State ---
+        const state = {
+            cylinders: 8,
+            targetRpm: 1000,
+            currentRpm: 1000,
+            explosion: 0,
+            fuelQuality: 1.0,
+            oilQuality: 1.0,
+            heat: 0,
+            crankAngle: 0,
+            darkMode: true
+        };
+
+        // --- Audio Engine (Procedural) ---
+        let audioCtx, masterGain, osc, filter, noiseNode, noiseGain;
+        let isAudioInit = false;
+
+        function initAudio() {
+            if (isAudioInit) return;
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0;
+            masterGain.connect(audioCtx.destination);
+
+            osc = audioCtx.createOscillator();
+            osc.type = 'sawtooth';
+            
+            filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.Q.value = 1;
+            
+            osc.connect(filter);
+            filter.connect(masterGain);
+            osc.start();
+
+            const bufferSize = audioCtx.sampleRate * 2;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) { data[i] = Math.random() * 2 - 1; }
+            
+            noiseNode = audioCtx.createBufferSource();
+            noiseNode.buffer = buffer;
+            noiseNode.loop = true;
+            
+            noiseGain = audioCtx.createGain();
+            noiseGain.gain.value = 0;
+            
+            noiseNode.connect(noiseGain);
+            noiseGain.connect(masterGain);
+            noiseNode.start();
+            isAudioInit = true;
+        }
+
+        function updateAudio() {
+            if (!isAudioInit || !audioCtx) return;
+            const volumeSlider = parseFloat(document.getElementById('volume').value);
+            masterGain.gain.setTargetAtTime(volumeSlider * 0.3, audioCtx.currentTime, 0.1); 
+            if (volumeSlider > 0 && audioCtx.state === 'suspended') { audioCtx.resume(); }
+
+            const firesPerRev = state.cylinders / 2;
+            const fundamentalFreq = (state.currentRpm / 60) * firesPerRev;
+            const safeFreq = Math.max(20, fundamentalFreq);
+            osc.frequency.setTargetAtTime(safeFreq, audioCtx.currentTime, 0.05);
+
+            const filterFreq = 100 + (state.currentRpm * 1.5);
+            filter.frequency.setTargetAtTime(filterFreq, audioCtx.currentTime, 0.1);
+
+            const noiseVol = (state.currentRpm / 12000) * 0.5 * volumeSlider;
+            noiseGain.gain.setTargetAtTime(noiseVol, audioCtx.currentTime, 0.1);
+        }
+
+        // --- Three.js Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const bgColorDark = 0x050505;
+        const bgColorLight = 0xe5e5e5;
+        scene.background = new THREE.Color(bgColorDark);
+        scene.fog = new THREE.Fog(bgColorDark, 10, 60);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 2000);
+        camera.position.set(12, 8, 15);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        renderer.toneMappingExposure = 1.5;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxDistance = 200;
+        controls.target.set(0, 0, 0);
+
+        // --- Lighting ---
+        const ambientLight = new THREE.AmbientLight(0x222222, 1);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        keyLight.position.set(10, 20, 10);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.SpotLight(0xd97706, 2, 50, 0.5, 0.5);
+        rimLight.position.set(-10, 10, -10);
+        scene.add(rimLight);
+        
+        const underLight = new THREE.PointLight(0x334455, 1, 20);
+        underLight.position.set(0, -5, 0);
+        scene.add(underLight);
+
+        // --- Geometries & Materials ---
+        const geoPiston = new THREE.CylinderGeometry(0.95, 0.95, 1.2, 32);
+        const geoRod = new THREE.BoxGeometry(0.3, 4.5, 0.3);
+        const geoCylBlock = new THREE.CylinderGeometry(1.05, 1.05, 3.5, 32, 1, true);
+        const geoCrankJournal = new THREE.CylinderGeometry(0.8, 0.8, 0.5, 16);
+        
+        const matPiston = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.2, metalness: 0.8 });
+        const matRod = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.5, metalness: 0.6 });
+        const matCylGlass = new THREE.MeshPhysicalMaterial({ 
+            color: 0xffffff, 
+            metalness: 0, 
+            roughness: 0, 
+            transmission: 0.7, 
+            opacity: 0.2, 
+            transparent: true,
+            side: THREE.DoubleSide 
+        });
+        const matCrank = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.4, metalness: 0.9 });
+
+        let engineParts = {
+            pistons: null,
+            rods: null,
+            cylinders: null,
+            crankJournals: null,
+            flywheel: null,
+            data: []
+        };
+
+        function createFlywheel() {
+            if(engineParts.flywheel) scene.remove(engineParts.flywheel);
+            
+            const group = new THREE.Group();
+            const gearGeo = new THREE.CylinderGeometry(3, 3, 0.5, 64);
+            const gearMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
+            const gear = new THREE.Mesh(gearGeo, gearMat);
+            gear.rotation.x = Math.PI / 2;
+            group.add(gear);
+            
+            const teethGeo = new THREE.TorusGeometry(3, 0.2, 16, 50);
+            const teethMat = new THREE.MeshBasicMaterial({ color: 0x555555, wireframe: true });
+            const teeth = new THREE.Mesh(teethGeo, teethMat);
+            group.add(teeth);
+            
+            scene.add(group);
+            engineParts.flywheel = group;
+        }
+
+        function disposeEngine() {
+            if (engineParts.pistons) { scene.remove(engineParts.pistons); engineParts.pistons.dispose(); }
+            if (engineParts.rods) { scene.remove(engineParts.rods); engineParts.rods.dispose(); }
+            if (engineParts.cylinders) { scene.remove(engineParts.cylinders); engineParts.cylinders.dispose(); }
+            if (engineParts.crankJournals) { scene.remove(engineParts.crankJournals); engineParts.crankJournals.dispose(); }
+            engineParts.data = [];
+        }
+
+        function buildEngine(numCylinders) {
+            disposeEngine();
+            createFlywheel();
+
+            const spacing = 1.8;
+            const vAngle = Math.PI / 2; 
+            const stroke = 2.0;
+            const rodLength = 4.0;
+            
+            document.getElementById('hud-config').innerText = `V${numCylinders} ${vAngle === Math.PI/2 ? 'Cross-plane' : 'Flat-plane'}`;
+
+            engineParts.pistons = new THREE.InstancedMesh(geoPiston, matPiston.clone(), numCylinders);
+            engineParts.rods = new THREE.InstancedMesh(geoRod, matRod, numCylinders);
+            engineParts.cylinders = new THREE.InstancedMesh(geoCylBlock, matCylGlass, numCylinders);
+            engineParts.crankJournals = new THREE.InstancedMesh(geoCrankJournal, matCrank, numCylinders);
+
+            engineParts.pistons.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            engineParts.pistons.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(numCylinders * 3), 3);
+            engineParts.rods.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            engineParts.crankJournals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            engineParts.cylinders.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+            const dummies = [];
+            for (let i = 0; i < numCylinders; i++) {
+                const bank = i % 2; 
+                const pairIndex = Math.floor(i / 2);
+                const zPos = (pairIndex * spacing) - ((numCylinders * spacing) / 4);
+                const firingOffset = (i * (720 / numCylinders)) * (Math.PI / 180);
+                const angle = bank === 0 ? vAngle / 2 : -vAngle / 2;
+                dummies.push({
+                    id: i, bank: bank, baseZ: zPos, angle: angle,
+                    offset: firingOffset, rodLength: rodLength, strokeRadius: stroke / 2
+                });
+            }
+            engineParts.data = dummies;
+
+            scene.add(engineParts.pistons);
+            scene.add(engineParts.rods);
+            scene.add(engineParts.cylinders);
+            scene.add(engineParts.crankJournals);
+            
+            const flyZ = ((numCylinders * spacing) / 4) + 2;
+            engineParts.flywheel.position.z = flyZ;
+
+            const camDist = Math.max(15, numCylinders * 0.8);
+            camera.position.set(camDist, camDist * 0.6, camDist);
+            controls.update();
+        }
+
+        // --- Helper Objects ---
+        const dummyPiston = new THREE.Object3D();
+        const dummyRod = new THREE.Object3D();
+        const dummyCyl = new THREE.Object3D();
+        const dummyCrank = new THREE.Object3D();
+        const vecTop = new THREE.Vector3();
+        const vecBot = new THREE.Vector3();
+        const vecMid = new THREE.Vector3();
+        
+        const colIntake = new THREE.Color(0x00aaff);
+        const colCompress = new THREE.Color(0xffaa00);
+        const colPower = new THREE.Color(0xff0000);
+        const colExhaust = new THREE.Color(0x444444);
+        const colMetal = new THREE.Color(0xdddddd);
+
+        function updateEngine(dt) {
+            const target = state.targetRpm;
+            const current = state.currentRpm;
+            const oilFactor = Math.max(0.1, state.oilQuality);
+            
+            const responsiveness = 2.0 * oilFactor; 
+            state.currentRpm += (target - current) * dt * responsiveness;
+            
+            const heatGen = (state.currentRpm / 6000) * (1 + (1-state.oilQuality)*3);
+            state.heat += (heatGen - (state.heat * 0.5)) * dt; 
+            
+            let rps = state.currentRpm / 60;
+            if(state.fuelQuality < 0.9) {
+                if(Math.random() > state.fuelQuality) rps *= 0.9; 
+            }
+            state.crankAngle += rps * Math.PI * 2 * dt;
+            
+            if(engineParts.flywheel) engineParts.flywheel.rotation.z = -state.crankAngle;
+            updateAudio();
+
+            const count = engineParts.data.length;
+            if (count === 0) return;
+            const explode = state.explosion * 6;
+
+            for (let i = 0; i < count; i++) {
+                const d = engineParts.data[i];
+                const phase = state.crankAngle + d.offset;
+                const r = d.strokeRadius;
+                const l = d.rodLength;
+                const cosA = Math.cos(phase);
+                const sinA = Math.sin(phase);
+                const pistonY_local = (r * cosA) + Math.sqrt(l*l - r*r*sinA*sinA);
+                
+                const bankSin = Math.sin(d.angle);
+                const bankCos = Math.cos(d.angle);
+                const exX = bankSin * explode;
+                const exY = bankCos * explode;
+
+                vecTop.set((bankSin * pistonY_local) + exX, (bankCos * pistonY_local) + exY, d.baseZ);
+                vecBot.set(Math.sin(phase) * r, Math.cos(phase) * r, d.baseZ);
+
+                dummyPiston.position.copy(vecTop);
+                dummyPiston.rotation.z = -d.angle; 
+                dummyPiston.updateMatrix();
+                engineParts.pistons.setMatrixAt(i, dummyPiston.matrix);
+
+                const cylDist = l + r - 1.5; 
+                dummyCyl.position.set((bankSin * cylDist) + exX, (bankCos * cylDist) + exY, d.baseZ);
+                dummyCyl.rotation.z = -d.angle;
+                dummyCyl.updateMatrix();
+                engineParts.cylinders.setMatrixAt(i, dummyCyl.matrix);
+
+                vecMid.addVectors(vecTop, vecBot).multiplyScalar(0.5);
+                dummyRod.position.copy(vecMid);
+                dummyRod.lookAt(vecTop); 
+                dummyRod.rotateX(Math.PI / 2); 
+                
+                const dist = vecTop.distanceTo(vecBot);
+                dummyRod.scale.set(1, dist / 4.5, 1);
+                dummyRod.updateMatrix();
+                engineParts.rods.setMatrixAt(i, dummyRod.matrix);
+
+                dummyCrank.position.copy(vecBot);
+                dummyCrank.rotation.z = phase;
+                dummyCrank.updateMatrix();
+                engineParts.crankJournals.setMatrixAt(i, dummyCrank.matrix);
+
+                const cycle = (phase % (Math.PI * 4));
+                let finalColor = colMetal;
+                let normCycle = cycle;
+                while(normCycle < 0) normCycle += Math.PI*4;
+
+                if (normCycle < Math.PI) {
+                    const t = normCycle / Math.PI;
+                    finalColor = t < 0.2 ? colPower : colPower.clone().lerp(colCompress, t);
+                } 
+                else if (normCycle < Math.PI * 2) finalColor = colExhaust;
+                else if (normCycle < Math.PI * 3) finalColor = colIntake;
+                else {
+                    const t = (normCycle - Math.PI*3) / Math.PI;
+                    finalColor = colIntake.clone().lerp(colCompress, t);
+                }
+
+                if(state.heat > 50) {
+                    const heatFactor = Math.min(1, (state.heat - 50) / 100);
+                    finalColor.lerp(new THREE.Color(0xff0000), heatFactor * 0.5);
+                }
+
+                engineParts.pistons.setColorAt(i, finalColor);
+            }
+
+            engineParts.pistons.instanceMatrix.needsUpdate = true;
+            engineParts.pistons.instanceColor.needsUpdate = true;
+            engineParts.rods.instanceMatrix.needsUpdate = true;
+            engineParts.cylinders.instanceMatrix.needsUpdate = true;
+            engineParts.crankJournals.instanceMatrix.needsUpdate = true;
+        }
+
+        // --- UI & Theme Handling ---
+        const themeBtn = document.getElementById('theme-btn');
+        const sunIcon = document.getElementById('icon-sun');
+        const moonIcon = document.getElementById('icon-moon');
+
+        themeBtn.addEventListener('click', () => {
+            state.darkMode = !state.darkMode;
+            document.body.classList.toggle('light-mode');
+            
+            if (state.darkMode) {
+                sunIcon.classList.add('hidden');
+                moonIcon.classList.remove('hidden');
+                
+                // Three.js Dark Mode updates
+                const col = new THREE.Color(bgColorDark);
+                scene.background = col;
+                scene.fog.color = col;
+                ambientLight.intensity = 1;
+                
+                // Glass becomes lighter/clearer in dark mode
+                matCylGlass.color.setHex(0xffffff);
+                matCylGlass.opacity = 0.2;
+            } else {
+                sunIcon.classList.remove('hidden');
+                moonIcon.classList.add('hidden');
+                
+                // Three.js Light Mode updates
+                const col = new THREE.Color(bgColorLight);
+                scene.background = col;
+                scene.fog.color = col;
+                ambientLight.intensity = 1.5;
+                
+                // Glass needs to be darker to see it against white bg
+                matCylGlass.color.setHex(0x111111);
+                matCylGlass.opacity = 0.15;
+            }
+        });
+
+        document.getElementById('cyl-input').addEventListener('change', (e) => {
+            let val = parseInt(e.target.value);
+            if(val < 2) e.target.value = 2;
+        });
+        document.getElementById('btn-build').addEventListener('click', () => {
+            let val = parseInt(document.getElementById('cyl-input').value);
+            state.cylinders = val;
+            buildEngine(val);
+        });
+        document.getElementById('throttle').addEventListener('input', (e) => {
+            state.targetRpm = parseInt(e.target.value);
+            document.getElementById('rpm-display').innerText = state.targetRpm;
+        });
+        document.getElementById('explode').addEventListener('input', (e) => {
+            state.explosion = parseFloat(e.target.value);
+            document.getElementById('explode-display').innerText = (state.explosion * 20).toFixed(0) + "%";
+        });
+        document.getElementById('fuel-quality').addEventListener('input', (e) => {
+            state.fuelQuality = parseFloat(e.target.value);
+            document.getElementById('fuel-display').innerText = Math.round(state.fuelQuality * 100) + "%";
+        });
+        document.getElementById('oil-quality').addEventListener('input', (e) => {
+            state.oilQuality = parseFloat(e.target.value);
+            document.getElementById('oil-display').innerText = Math.round(state.oilQuality * 100) + "%";
+        });
+        document.getElementById('volume').addEventListener('input', (e) => {
+            const vol = parseFloat(e.target.value);
+            document.getElementById('vol-display').innerText = (vol * 100).toFixed(0) + "%";
+            if(vol > 0 && !isAudioInit) initAudio();
+        });
+
+        // --- Loop ---
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            updateEngine(dt);
+            
+            const statusEl = document.getElementById('status-text');
+            const heatEl = document.getElementById('heat-display');
+            
+            if(state.heat > 150) {
+                statusEl.innerText = "CRITICAL TEMP";
+                statusEl.className = "text-red-600 font-bold blink";
+            } else {
+                statusEl.innerText = "SYSTEM NOMINAL";
+                statusEl.className = "text-emerald-500";
+            }
+            heatEl.innerText = `Temp: ${state.heat.toFixed(0)}°C`;
+            
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        buildEngine(state.cylinders);
+        animate();
+    </script>
+</body>
+</html>
